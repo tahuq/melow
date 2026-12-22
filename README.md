@@ -1,102 +1,57 @@
-# melow
+# bazux
 
-melow validates media types for charset scan and reports problems in a stable, sortable format.
+bazux is a converter for dates and instants, accepting nearly any notation and showing the equivalents along with the assumption it made.
 
-Charset scan checks for media types (typescript, single file, no dependencies)
+## What it solves
 
+One system writes epoch integers, another stores millionths of a second, TLS tools speak GMT and people speak in local shorthand. Reconciling them during an incident invites errors of three orders of magnitude or of an offset.
 
-## Documentation
-
-- [Usage guide](./USAGE.md): commands, flags and exit codes
-- [Design notes](./DESIGN.md): scope and the decisions behind the output format
-- [FAQ](./FAQ.md): common questions about charset scan
-- [Changelog](./CHANGELOG.md): what changed in each release
-- [Examples](./EXAMPLES.md): sample inputs and the reports they produce
-- [Releases](https://github.com/tahuq/melow/releases) and [wiki](https://github.com/tahuq/melow/wiki)
-
-## The problem
-
-Edge cases drive this project. Example one: parameters like charset are part of the media type and change its meaning. Example two: browsers sniff content and may ignore a declared type unless nosniff is set.
-
-## Setup
+## Usage
 
 ```sh
-npm install github:tahuq/melow
+bazux 1609459200
+bazux --zone Africa/Cairo 1609459200987654
+bazux --from Europe/Dublin '2023-03-26 01:45'
 ```
 
-Zero dependencies; requires Node 20 or newer.
+For plain integers the digit count decides among the four resolutions, and the output says which was assumed. Force a choice with `--unit`.
 
-## Quick start
+## Output
 
-```sh
-npx melow sample.mime
-```
+You receive the Zulu form, your own wall clock, the Unix value, the weekday, the week number and a human distance from now. Scripts can request one bare field via `--only`.
 
-From code:
+## Gaps and overlaps
 
-```ts
-import { run } from "./index";
+Wall clock readings skip and repeat. A reading inside the missing spring hour is rejected with its two neighbours displayed. An autumn repeat yields two answers, listed together. Choosing quietly is the source of many off-by-an-hour invoices and calendar slips.
 
-process.exitCode = run(["--apply", "sample.mime"]);
-```
+## Unusual epochs
 
-Returns 0 if nothing was found, 1 if any check failed, 2 if the input could not be read.
+Excel day counts, NTFS ticks, Cocoa reference dates and GPS seconds are supported when named explicitly, because their digits alone cannot identify them. GPS time does not include leap seconds, and the conversion applies the current offset from a small bundled table.
 
-## Command-line options
+## Zone data
 
-| Option | Effect |
-|---|---|
-| `--stop` | halt after the first failing check |
-| `--apply` | write fixes to a new file |
-| `--no-output` | only the exit status matters |
-| `--json` | emit a JSON array of findings |
-| `--from-stdin` | take input on standard input |
+Zones come from the system's tz database, and the version in use is printed with `--info`. Governments change offsets with little notice, so an old container image can convert future dates wrongly without any error.
 
-## Checks
+## Arithmetic
 
-- Type and subtype are case-insensitive, parameter values may not be.
-- Application/octet-stream is the safe default for unknown binary data.
-- Multipart boundaries must not appear inside any part body.
+`bazux diff` takes two inputs in any of the accepted forms and prints the elapsed time, counting real seconds across transitions. `bazux add 90d` moves an instant forward by exact days, and `--calendar` keeps the wall time instead.
 
-## Common questions
+## Return codes
 
-**Does it touch the original media types?**
-Never. Fixes, if requested, go to a new file.
+The exit status is 0 on success, 1 for a nonexistent local time and 2 for input that no parser accepted.
 
-**Same input, same output?**
-Yes, byte for byte.
+## Piping logs
 
+`--annotate` reads lines from standard input and appends a readable time after each epoch number it finds, leaving the rest of the line untouched. Only values that land between 2000 and 2100 are treated as times.
 
-## Not supported
+## Leap seconds
 
-Regional variants are recognised but not normalised.
+Unix time pretends that every day has 86400 seconds. A reading of 23:59:60 is therefore accepted on input, noted as a leap second and mapped to the following midnight, which is what most servers do. If your system smears the adjustment across a day, expect differences of up to half a second when comparing logs from another provider.
 
-## Reporting issues
+## Ambiguous input
 
-Pull requests should add a test that fails before the fix.
+A date such as 03/04/2025 means March to one reader and April to another. bazux refuses it unless you say `--dayfirst` or `--monthfirst`, and prints both candidates in the error so that you can choose. Two digit years are rejected outright.
 
-## Reference
+## Installation
 
-Parameters like charset are part of the media type and change its meaning. Browsers sniff content and may ignore a declared type unless nosniff is set. Type and subtype are case-insensitive, parameter values may not be. Application/octet-stream is the safe default for unknown binary data. Multipart boundaries must not appear inside any part body. File extensions map to types differently across operating systems.
-
-## Example run
-
-```
-[FIXABLE] melow type=1 parameters like charset are part of the media type and chang
-[FIXABLE] melow type=2 browsers sniff content and may ignore a declared type unless
-[WARN] melow type=3 type and subtype are case-insensitive, parameter values may 
-[OK] melow type=4 application/octet-stream is the safe default for unknown bin
-[WARN] melow type=5 multipart boundaries must not appear inside any part body
-```
-
-## How it is tested
-
-Tests run every check against small inputs and compare the result with a golden file. Regressions get a new golden file.
-
-## Principles
-
-Everything is a command-line option. Stable ordering of results. Unclear input is flagged rather than interpreted.
-
-## Releases
-
-- 0.1.0 published as a GitHub release.
+It is a single file using the standard zone support of Python 3.9 or later, with no network access at any point.
